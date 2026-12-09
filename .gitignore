@@ -1,0 +1,27 @@
+# Node / frontend
+node_modules/
+dist/
+.vite/
+
+# Tauri / Rust
+target/
+apps/desktop/src-tauri/target/
+
+# Sekrety i lokalna konfiguracja (NIGDY nie commitować)
+.env
+.env.*
+!.env.example
+*.pem
+*service-account*.json
+credentials*.json
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# System / edytory
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
