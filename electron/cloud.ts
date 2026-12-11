@@ -923,6 +923,46 @@ export class CloudMount {
     return folder.id;
   }
 
+  /**
+   * A placeholder AssetVault made for Drive file `id` that nothing changed since: one a mapping
+   * cut short (the app closed meanwhile) left without a record. Null for anything else.
+   */
+  private async ownPlaceholder(path: string, id: string): Promise<{size: number; mtimeMs: number} | null> {
+    const info = await this.call('info', {path});
+    if (!info.ok || !info.exists || info.dir || !info.placeholder || !info.inSync || info.id !== id) return null;
+    return stat(path).catch(() => null);
+  }
+
+  /**
+   * Removes placeholders of ours that no record knows any more (left by a mapping cut short, for
+   * files since gone from Drive). Plain files, and anything changed here, stay. Returns how many went.
+   */
+  private async sweep(mount: Mount, state: State): Promise<number> {
+    const stale: {rel: string; isDir: boolean}[] = [];
+    const walk = async (dir: string): Promise<void> => {
+      let entries;
+      try {
+        entries = await readdir(dir, {withFileTypes: true});
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const path = join(dir, entry.name);
+        const rel = relative(mount.path, path);
+        if (entry.isDirectory()) {
+          await walk(path);
+          if (!state[rel] && (await this.call('info', {path})).placeholder) stale.push({rel, isDir: true}); // goes only when empty
+        } else if (!state[rel]) {
+          const info = await this.call('info', {path});
+          if (info.ok && info.placeholder && info.inSync) stale.push({rel, isDir: false});
+        }
+      }
+    };
+    await walk(mount.path);
+    const failed = await this.removeEntries(mount.path, stale);
+    return stale.filter(x => !x.isDir && !failed.has(x.rel)).length;
+  }
+
   private conflictName(name: string): string {
     const who = safeSegment(this.options.account().split('@')[0] || 'ja');
     const d = new Date();
@@ -1001,8 +1041,11 @@ export class CloudMount {
       const leftovers = existsSync(this.root) ? readdirSync(this.root) : [];
       const taken = new Set([...this.store.load().map(m => basename(m.path)), ...leftovers].map(n => n.toLowerCase()));
       const base = safeSegment(folder.name);
-      let name = base;
-      for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
+      // A folder this project left behind (a mapping cut short, or one that lost its record) is
+      // taken back: its placeholders say which project they belong to.
+      const mine = await this.leftoverOf(id, leftovers);
+      let name = mine ?? base;
+      if (!mine) for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} (${n})`;
       mount = {id, name: folder.name, path: join(this.root, name)};
       this.store.save([...this.store.load(), mount]);
     }
@@ -1010,6 +1053,41 @@ export class CloudMount {
     if (this.changeToken === null) this.changeToken = await this.drive.changesStart().catch(() => null);
     const result = await this.sync(mount.id);
     return {mount, result};
+  }
+
+  /** The name of a folder in the AssetVault folder that is this project's own placeholder. */
+  private async leftoverOf(id: string, names: string[]): Promise<string | null> {
+    const mapped = new Set(this.store.load().map(m => basename(m.path).toLowerCase()));
+    for (const name of names) {
+      if (mapped.has(name.toLowerCase())) continue;
+      const info = await this.call('info', {path: join(this.root, name)});
+      if (info.ok && info.dir && info.placeholder && info.id === id) return name;
+    }
+    return null;
+  }
+
+  /**
+   * Maps a project again after something went wrong (the app closed while mapping, files out of
+   * step): reconnects to Windows, takes back the placeholders it made, removes the ones nothing
+   * needs any more, and creates what is missing. Files changed here are never removed; they go to
+   * Drive as usual.
+   */
+  async repair(id: string): Promise<SyncResult & {swept: number}> {
+    await this.settle();
+    const mounted = this.store.load().find(m => m.id === id);
+    if (!mounted) {
+      const {result} = await this.mount(await this.drive.item(id));
+      return {...result, swept: 0};
+    }
+    const result = await this.sync(id);
+    const swept = await this.serial(async () => {
+      const mount = this.store.load().find(m => m.id === id);
+      if (!mount) return 0;
+      const n = await this.sweep(mount, await this.loadState(mount.id));
+      if (n) this.localChanged();
+      return n;
+    });
+    return {...result, swept};
   }
 
   sync(id: string): Promise<SyncResult> {
@@ -1337,11 +1415,20 @@ export class CloudMount {
       }
       if (existsSync(join(mount.path, e.rel))) {
         // A file we did not create (someone saved it here) is never adopted, so never deleted.
-        if (e.isDir || prev[e.rel]?.id === e.id) {
+        const own = !e.isDir && !prev[e.rel] ? await this.ownPlaceholder(join(mount.path, e.rel), e.id) : null;
+        if (own && own.size !== e.size) {
+          // Ours, from a mapping cut short, but the file changed on Drive since: make it anew.
+          if ((await this.removeEntries(mount.path, [{rel: e.rel, isDir: false}])).size === 0) {
+            const parent = e.rel.includes('\\') ? e.rel.slice(0, e.rel.lastIndexOf('\\')) : '';
+            groups.set(parent, [...(groups.get(parent) ?? []), e]);
+          } else pending++;
+          continue;
+        }
+        if (e.isDir || prev[e.rel]?.id === e.id || own) {
           const p = prev[e.rel];
           next[e.rel] = e.isDir
             ? {id: e.id, isDir: true, version: ''}
-            : {id: e.id, isDir: false, version: e.version, size: p?.size ?? e.size, mtime: p?.mtime ?? e.mtime};
+            : {id: e.id, isDir: false, version: e.version, size: own?.size ?? p?.size ?? e.size, mtime: own?.mtimeMs ?? p?.mtime ?? e.mtime};
         } else {
           // Someone saved a file here under a name Drive also has now: push keeps both.
           pending++;

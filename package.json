@@ -1,7 +1,7 @@
 {
   "name": "assetvault",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n vite,main,app \"vite\" \"node scripts/build-electron.mjs --watch\" \"wait-on tcp:127.0.0.1:5173 file:dist-electron/main.cjs file:dist-electron/preload.cjs && cross-env-shell VITE_DEV_SERVER_URL=http://localhost:5173/ electron .\"",

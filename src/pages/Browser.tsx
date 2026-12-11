@@ -305,6 +305,26 @@ export default function Browser({snapshot, onSnapshot, onEditSetup}: Props) {
     }
   };
 
+  const remapProject = async (project: DriveItem) => {
+    setIsMapping(true);
+    try {
+      const r = await api.cloudRepair(project.targetId);
+      setCloud(await api.cloudStatus());
+      const notes = [
+        r.added ? `Dodano ${r.added} ${plural(r.added, 'brakujący element', 'brakujące elementy', 'brakujących elementów')}.` : '',
+        r.swept ? `Usunięto ${r.swept} ${plural(r.swept, 'zbędną zaślepkę', 'zbędne zaślepki', 'zbędnych zaślepek')}.` : '',
+        r.pending ? `${r.pending} ${plural(r.pending, 'element czeka', 'elementy czekają', 'elementów czeka')} na wysłanie albo nie dało się ich teraz utworzyć.` : '',
+      ].filter(Boolean);
+      showToast({
+        body: `Projekt ${project.name} jest zmapowany od nowa: ${r.files} ${plural(r.files, 'plik', 'pliki', 'plików')}. ${notes.join(' ') || 'Wszystko zgadza się z Dyskiem.'}`,
+      });
+    } catch (e) {
+      toastError(e);
+    } finally {
+      setIsMapping(false);
+    }
+  };
+
   const relocate = async () => {
     setIsRelocateOpen(false);
     setIsMapping(true);
@@ -617,6 +637,7 @@ export default function Browser({snapshot, onSnapshot, onEditSetup}: Props) {
                     alignment="end"
                     items={[
                       {label: 'Otwórz folder', onClick: () => void api.cloudOpen(currentMount.id).catch(toastError)},
+                      {label: 'Zmapuj ponownie (napraw)', onClick: () => void remapProject(currentProject)},
                       {label: 'Odłącz z Eksploratora', onClick: () => void unmapProject(currentProject)},
                     ]}
                   />

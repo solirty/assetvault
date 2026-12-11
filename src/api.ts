@@ -235,6 +235,8 @@ export const api = {
     invoke<string>('putThumb', {id, version, dataUrl, upload}),
   cloudStatus: () => invoke<CloudStatus>('cloudStatus'),
   cloudMount: (id: string) => invoke<CloudSyncResult>('cloudMount', {id}),
+  /** Maps a project again after an interrupted mapping; `swept`: leftover placeholders removed. */
+  cloudRepair: (id: string) => invoke<CloudSyncResult & {swept: number}>('cloudRepair', {id}),
   cloudOpen: (id: string) => invoke<void>('cloudOpen', {id}),
   /** Opens the folder holding the mapped projects. */
   cloudOpenRoot: () => invoke<void>('cloudOpenRoot'),

@@ -398,6 +398,41 @@ describe.runIf(runs)('projects in File Explorer (cloud files)', () => {
     expect((await cloud.unmount(project.id)).left).toBe(0);
   });
 
+  it('maps again after the app closed while mapping: takes back its placeholders, adds and removes the rest', {timeout: 60_000}, async () => {
+    const project = fake.folder('Przerwany');
+    const models = fake.folder('Modele', project.id);
+    fake.file('a.fbx', 'aaa', models.id);
+    const gone = fake.file('b.fbx', 'bbb', models.id);
+    fake.file('opis.txt', 'opis', project.id);
+    const {mount} = await cloud.mount(await drive.item(project.id));
+    const state = join(temp, 'state', `${project.id}.json`);
+
+    // The app closed before the mapping recorded what it made; Drive changed meanwhile.
+    await rm(state);
+    gone.trashed = true;
+    fake.file('nowy.png', 'png', models.id);
+    await writeFile(join(mount.path, 'moje.txt'), 'zapisane tutaj'); // the user's own file stays
+    const r = await cloud.repair(project.id);
+    expect(r.swept).toBe(1); // b.fbx: nothing on Drive needs it
+    expect(readdirSync(join(mount.path, 'Modele')).sort()).toEqual(['a.fbx', 'nowy.png']);
+    expect(await readFile(join(mount.path, 'Modele', 'a.fbx'), 'utf8')).toBe('aaa'); // still served from Drive
+    await flush();
+    expect(Object.keys(JSON.parse(await readFile(state, 'utf8'))).sort()).toEqual(['Modele', 'Modele\\a.fbx', 'Modele\\nowy.png', 'moje.txt', 'opis.txt']);
+    expect(onDrive('moje.txt', project.id)?.data?.toString()).toBe('zapisane tutaj');
+    expect(fake.children(models.id).map(f => f.name).sort()).toEqual(['a.fbx', 'nowy.png']); // nothing duplicated
+
+    // The record of the mapping is lost too: mapping again takes the same folder, not "(2)".
+    await rm(state);
+    mounts = mounts.filter(m => m.id !== project.id);
+    const again = await cloud.mount(await drive.item(project.id));
+    expect(again.mount.path).toBe(mount.path);
+    expect(readdirSync(cloud.root).filter(n => n.startsWith('Przerwany'))).toEqual(['Przerwany']);
+
+    const {left} = await cloud.unmount(project.id);
+    expect(left).toBe(0); // everything was ours again, so everything went
+    expect(existsSync(mount.path)).toBe(false);
+  });
+
   it('keeps a viewer read-only and uploads nothing', {timeout: 30_000}, async () => {
     const project = fake.add({name: 'Cudzy', mimeType: 'application/vnd.google-apps.folder', parents: ['other'], readOnly: true});
     const file = fake.add({name: 'model.fbx', parents: [project.id], data: Buffer.from('x'), readOnly: true}) as FakeFile;

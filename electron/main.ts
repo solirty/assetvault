@@ -313,12 +313,21 @@ const handlers: Record<string, Handler> = {
   cloudStatus: () => ({isSupported: CloudMount.isSupported(), root: cloud.root, mounts: cloud.list()}),
 
   /** Maps a project to ~/AssetVault as OneDrive-style placeholders and opens it in Explorer. */
-  cloudMount: async ({id}) => {
-    const {mount, result} = await cloud.mount(await drive.item(s(id)));
-    updateTray();
-    void shell.openPath(mount.path);
-    return result;
-  },
+  cloudMount: ({id}) =>
+    whileMapping(async () => {
+      const {mount, result} = await cloud.mount(await drive.item(s(id)));
+      void shell.openPath(mount.path);
+      return result;
+    }),
+
+  /** Maps a project again: takes back what an interrupted mapping left and fixes the rest. */
+  cloudRepair: ({id}) =>
+    whileMapping(async () => {
+      const result = await cloud.repair(s(id));
+      const mount = cloud.list().find(m => m.id === s(id));
+      if (mount) void shell.openPath(mount.path);
+      return result;
+    }),
 
   /** Which files of a mapped project take space on this computer. */
   cloudLocalUse: ({id}) => cloud.localUse(s(id)),
@@ -440,9 +449,23 @@ function showProgressInTray(): void {
   }
 }
 
+/** Mappings under way: the tray icon is there meanwhile, so closing the window does not cut one short. */
+let mapping = 0;
+
+async function whileMapping<T>(work: () => Promise<T>): Promise<T> {
+  mapping++;
+  updateTray();
+  try {
+    return await work();
+  } finally {
+    mapping--;
+    updateTray();
+  }
+}
+
 /** The tray icon exists while projects are mapped: the app must keep running for Explorer. */
 function updateTray(): void {
-  if (!CloudMount.isSupported() || !cloud.hasMounts()) {
+  if (!CloudMount.isSupported() || (!cloud.hasMounts() && mapping === 0)) {
     tray?.destroy();
     tray = null;
     return;
