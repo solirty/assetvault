@@ -37,6 +37,7 @@ import {
   ArrowUpTrayIcon as UploadIcon,
   ArrowPathIcon as RefreshIcon,
   ArrowsUpDownIcon as TransfersIcon,
+  Cog6ToothIcon as SettingsIcon,
   ComputerDesktopIcon as ExplorerIcon,
   DocumentTextIcon as GoogleDocIcon,
   DocumentIcon as FileIcon,
@@ -78,6 +79,7 @@ import TransfersBar from '../components/TransfersBar';
 import TransferManager from '../components/TransferManager';
 import LocalMark from '../components/LocalMark';
 import UpdateBanner from '../components/UpdateBanner';
+import SettingsDialog from '../components/SettingsDialog';
 
 const LAST_PLACE_KEY = 'assetvault.lastPlace';
 
@@ -126,9 +128,11 @@ const elements = (n: number) => plural(n, 'element', 'elementy', 'elementów');
 interface Props {
   snapshot: Snapshot;
   onSnapshot: (s: Snapshot) => void;
+  /** Signed out: show the OAuth client setup. */
+  onEditSetup: () => void;
 }
 
-export default function Browser({snapshot, onSnapshot}: Props) {
+export default function Browser({snapshot, onSnapshot, onEditSetup}: Props) {
   const showToast = useToast();
   const {copy} = useClipboard();
 
@@ -153,6 +157,7 @@ export default function Browser({snapshot, onSnapshot}: Props) {
   const [cloud, setCloud] = useState<CloudStatus | null>(null);
   const [isMapping, setIsMapping] = useState(false);
   const [isRelocateOpen, setIsRelocateOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
   const [shareTarget, setShareTarget] = useState<DriveItem | null>(null);
 
@@ -626,6 +631,14 @@ export default function Browser({snapshot, onSnapshot}: Props) {
                   tooltip="Wysyłane i pobierane pliki: postęp, wstrzymywanie, ponawianie"
                   onClick={() => setIsTransfersOpen(true)}
                 />
+                <Button
+                  label="Ustawienia"
+                  variant="ghost"
+                  isIconOnly
+                  icon={<Icon icon={SettingsIcon} />}
+                  tooltip="Ustawienia i aktualizacje"
+                  onClick={() => setIsSettingsOpen(true)}
+                />
                 <DropdownMenu
                   button={{
                     label: snapshot.email ?? 'Konto',
@@ -634,9 +647,7 @@ export default function Browser({snapshot, onSnapshot}: Props) {
                   }}
                   alignment="end"
                   items={[
-                    ...(cloud?.isSupported
-                      ? [{label: 'Miejsce projektów w Eksploratorze…', onClick: () => setIsRelocateOpen(true)}]
-                      : []),
+                    {label: 'Ustawienia', onClick: () => setIsSettingsOpen(true)},
                     {
                       label: 'Wyloguj',
                       onClick: () => void api.signOut().then(onSnapshot, toastError),
@@ -769,6 +780,25 @@ export default function Browser({snapshot, onSnapshot}: Props) {
         transfers={allTransfers}
         paused={transfersPaused}
         onChanged={reloadTransfers}
+        onError={toastError}
+      />
+
+      <SettingsDialog
+        isOpen={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+        email={snapshot.email}
+        cloud={cloud}
+        onSignOut={() => void api.signOut().then(onSnapshot, toastError)}
+        onChangeClient={() =>
+          void api.signOut().then(s => {
+            onSnapshot(s);
+            onEditSetup();
+          }, toastError)
+        }
+        onRelocate={() => {
+          setIsSettingsOpen(false);
+          setIsRelocateOpen(true);
+        }}
         onError={toastError}
       />
 

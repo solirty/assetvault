@@ -246,6 +246,55 @@ export class AssetCache {
     await writeFile(join(this.dir, 'index.json'), JSON.stringify(versions));
   }
 
+  /** Files and bytes kept in the cache. */
+  async usage(): Promise<{files: number; bytes: number}> {
+    let files = 0;
+    let bytes = 0;
+    const walk = async (dir: string) => {
+      for (const e of await readdir(dir, {withFileTypes: true}).catch(() => [])) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) await walk(p);
+        else if (e.name !== 'index.json') {
+          files++;
+          bytes += (await stat(p).catch(() => ({size: 0}))).size;
+        }
+      }
+    };
+    await walk(this.dir);
+    return {files, bytes};
+  }
+
+  /**
+   * Empties the cache: previews download again when opened. Files being downloaded or held open
+   * right now stay. Returns the bytes freed.
+   */
+  async clear(): Promise<number> {
+    const versions = await this.loadVersions();
+    let freed = 0;
+    const walk = async (dir: string) => {
+      for (const e of await readdir(dir, {withFileTypes: true}).catch(() => [])) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) {
+          await walk(p);
+          await rm(p).catch(() => {}); // only when empty
+        } else if (e.name !== 'index.json' && !e.name.endsWith('.part')) {
+          try {
+            const {size} = await stat(p);
+            await rm(p);
+            delete versions[p];
+            freed += size;
+          } catch {
+            /* in use: stays */
+          }
+        }
+      }
+    };
+    await walk(this.dir);
+    this.listings.clear();
+    await writeFile(join(this.dir, 'index.json'), JSON.stringify(versions)).catch(() => {});
+    return freed;
+  }
+
   /** Serves a cached file, with Range support so audio can seek. */
   static async serve(path: string, contentType: string, range: string | null): Promise<Response> {
     const {size} = await stat(path);

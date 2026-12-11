@@ -47,5 +47,5 @@ export default function App() {
   if (!snapshot.signedIn) {
     return <SignIn onSignedIn={setSnapshot} onEditSetup={() => setIsEditingSetup(true)} />;
   }
-  return <Browser snapshot={snapshot} onSnapshot={setSnapshot} />;
+  return <Browser snapshot={snapshot} onSnapshot={setSnapshot} onEditSetup={() => setIsEditingSetup(true)} />;
 }

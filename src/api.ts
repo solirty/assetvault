@@ -14,6 +14,21 @@ export interface UpdateStatus {
   version: string | null;
   percent: number | null;
   error: string | null;
+  /** Epoch ms of the last check that found nothing newer. */
+  checkedAt: number | null;
+}
+
+/** What the settings window shows (besides the snapshot and the update status). */
+export interface AppSettings {
+  version: string;
+  releasesUrl: string;
+  /** Starting with the system works only in the installed app. */
+  canOpenAtLogin: boolean;
+  openAtLogin: boolean;
+  /** Downloaded previews (models, textures, sounds). */
+  cache: {files: number; bytes: number};
+  /** Settings and session folder. */
+  dataDir: string;
 }
 
 declare global {
@@ -221,6 +236,8 @@ export const api = {
   cloudStatus: () => invoke<CloudStatus>('cloudStatus'),
   cloudMount: (id: string) => invoke<CloudSyncResult>('cloudMount', {id}),
   cloudOpen: (id: string) => invoke<void>('cloudOpen', {id}),
+  /** Opens the folder holding the mapped projects. */
+  cloudOpenRoot: () => invoke<void>('cloudOpenRoot'),
   cloudLocalUse: (id: string) => invoke<CloudLocalUse>('cloudLocalUse', {id}),
   onCloudLocal: (callback: () => void) => window.assetvault.onCloudLocal(callback),
   cloudUnmount: (id: string) => invoke<{left: number}>('cloudUnmount', {id}),
@@ -231,6 +248,12 @@ export const api = {
   updateStatus: () => invoke<UpdateStatus>('updateStatus'),
   /** Quits and starts the downloaded version. */
   installUpdate: () => invoke<void>('installUpdate'),
+  checkForUpdates: () => invoke<UpdateStatus>('checkForUpdates'),
+  settings: () => invoke<AppSettings>('settings'),
+  setOpenAtLogin: (value: boolean) => invoke<boolean>('setOpenAtLogin', {value}),
+  /** Returns the bytes freed. */
+  clearCache: () => invoke<number>('clearCache'),
+  openDataDir: () => invoke<void>('openDataDir'),
   onUpdate: (callback: (status: UpdateStatus) => void) => window.assetvault.onUpdate(callback),
   pathForFile: (file: File) => window.assetvault.pathForFile(file),
 };

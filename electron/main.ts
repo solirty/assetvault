@@ -10,7 +10,7 @@ import {ConfigStore, isConfigured, SessionStore} from './config';
 import {other, serialize} from './errors';
 import {Drive, type DriveItem, type Role} from './drive';
 import {Transfers} from './transfers';
-import {Updates} from './updates';
+import {RELEASES_URL, Updates} from './updates';
 import {ProgressTracker, formatCounts, formatEstimate} from '../src/progress';
 
 const DEV_URL = process.env.VITE_DEV_SERVER_URL;
@@ -111,6 +111,33 @@ const handlers: Record<string, Handler> = {
   snapshot: () => snapshot(),
 
   updateStatus: () => updates.get(),
+
+  checkForUpdates: () => updates.check(),
+
+  /** Everything the settings window shows that is not in the snapshot. */
+  settings: async () => ({
+    version: app.getVersion(),
+    releasesUrl: RELEASES_URL,
+    // In development the entry would start Electron itself, not AssetVault.
+    canOpenAtLogin: app.isPackaged && process.platform !== 'linux',
+    openAtLogin: app.getLoginItemSettings({args: ['--hidden']}).openAtLogin,
+    cache: await assets.usage(),
+    dataDir: app.getPath('userData'),
+  }),
+
+  setOpenAtLogin: ({value}) => {
+    if (!app.isPackaged) throw other('Uruchamianie z systemem działa tylko w zainstalowanej aplikacji.');
+    app.setLoginItemSettings({openAtLogin: value === true, args: ['--hidden']});
+    updateTray(); // the tray menu shows the same option
+    return app.getLoginItemSettings({args: ['--hidden']}).openAtLogin;
+  },
+
+  clearCache: () => assets.clear(),
+
+  openDataDir: async () => {
+    const error = await shell.openPath(app.getPath('userData'));
+    if (error) throw other(error);
+  },
 
   installUpdate: () => {
     quitting = true; // closing the window must not just hide it in the tray
@@ -303,6 +330,12 @@ const handlers: Record<string, Handler> = {
     const error = await shell.openPath(mount.path);
     if (error) throw other(error);
     void cloud.sync(mount.id).catch(err => console.log(`Synchronizacja ${mount.name}: ${(err as Error).message}`));
+  },
+
+  cloudOpenRoot: async () => {
+    await mkdir(cloud.root, {recursive: true});
+    const error = await shell.openPath(cloud.root);
+    if (error) throw other(error);
   },
 
   /** Asks where the AssetVault folder should live and moves the mapped projects there. */
