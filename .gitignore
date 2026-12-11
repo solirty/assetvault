@@ -1,27 +1,33 @@
-# Node / frontend
-node_modules/
-dist/
-.vite/
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
 
-# Tauri / Rust
-target/
-apps/desktop/src-tauri/target/
+node_modules
+dist
+dist-ssr
+*.local
 
-# Sekrety i lokalna konfiguracja (NIGDY nie commitować)
-.env
-.env.*
-!.env.example
-*.pem
-*service-account*.json
-credentials*.json
-
-# Terraform
-.terraform/
-*.tfstate
-*.tfstate.*
-
-# System / edytory
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
 .DS_Store
-Thumbs.db
-.idea/
-.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+dist-electron
+release
+
+# Rust build output
+native/av-cloud/target/
+
+# Google OAuth client built into the app (scripts/build-electron.mjs)
+oauth-client.json

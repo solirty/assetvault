@@ -1,0 +1,107 @@
+{
+  "name": "assetvault",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n vite,main,app \"vite\" \"node scripts/build-electron.mjs --watch\" \"wait-on tcp:127.0.0.1:5173 file:dist-electron/main.cjs file:dist-electron/preload.cjs && cross-env-shell VITE_DEV_SERVER_URL=http://localhost:5173/ electron .\"",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json && vite build && node scripts/build-electron.mjs",
+    "start": "electron .",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.electron.json",
+    "dist": "npm run build && npm run native && electron-builder",
+    "icon": "node scripts/make-icon.mjs",
+    "native": "node scripts/build-native.mjs",
+    "release": "node scripts/release.mjs",
+    "check-release": "node scripts/check-release.mjs"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.22",
+    "@astryxdesign/core": "0.7.22",
+    "@astryxdesign/theme-neutral": "0.7.22",
+    "@heroicons/react": "2.2.0",
+    "@types/node": "26.6.11",
+    "@types/react": "^19.1.8",
+    "@types/react-dom": "^19.1.6",
+    "@types/three": "0.187.0",
+    "@vitejs/plugin-react": "^6.0.2",
+    "concurrently": "10.1.0",
+    "cross-env": "10.1.0",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "electron-updater": "6.8.11",
+    "esbuild": "0.28.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "three": "0.187.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.0.16",
+    "vitest": "5.1.2",
+    "wait-on": "9.5.1"
+  },
+  "description": "Game asset projects on Google Drive with 3D, audio and image viewers",
+  "main": "dist-electron/main.cjs",
+  "build": {
+    "appId": "pl.assetvault.desktop",
+    "productName": "AssetVault",
+    "files": [
+      "dist/**",
+      "dist-electron/**",
+      "!**/*.map",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png",
+      "extraResources": [
+        {
+          "from": "native/av-cloud/target/release/av-cloud.exe",
+          "to": "av-cloud.exe"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AssetVault",
+      "uninstallDisplayName": "AssetVault",
+      "installerLanguages": [
+        "pl_PL"
+      ],
+      "language": "1045",
+      "artifactName": "AssetVault-Setup-${version}.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility",
+      "icon": "build/icon.png"
+    },
+    "copyright": "AssetVault",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "solirty",
+        "repo": "assetvault",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "author": "AssetVault",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/solirty/assetvault.git"
+  }
+}
